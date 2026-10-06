@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A4 Document Generator with Signature & Export</title>
+    <!-- Подключаем jsPDF для экспорта в PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --accent: #3b82f6;
+            --border: #334155;
+            --text: #f8fafc;
+            --success: #10b981;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        h2 {
+            margin-bottom: 15px;
+            color: #60a5fa;
+            text-align: center;
+        }
+
+        .container {
+            display: flex;
+            gap: 20px;
+            width: 100%;
+            max-width: 1200px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .editor-panel {
+            flex: 1;
+            min-width: 320px;
+            background: var(--panel);
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        label {
+            font-size: 0.85rem;
+            color: #94a3b8;
+            font-weight: bold;
+        }
+
+        input[type="text"], textarea {
+            background: #0f172a;
+            color: #ffffff;
+            border: 1px solid var(--border);
+            padding: 8px 12px;
+            border-radius: 6px;
+            outline: none;
+            font-size: 14px;
+        }
+
+        textarea {
+            height: 120px;
+            resize: vertical;
+        }
+
+        .signature-box {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        #sigCanvas {
+            background: #ffffff;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            cursor: crosshair;
+            touch-action: none;
+        }
+
+        .btn-group {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+            gap: 8px;
+            margin-top: 5px;
+        }
+
+        button {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 10px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 14px;
+            transition: background 0.2s, opacity 0.2s;
+        }
+
+        button:hover {
+            background: #2563eb;
+        }
+
+        button.btn-clear {
+            background: #e11d48;
+        }
+        button.btn-clear:hover {
+            background: #be123c;
+        }
+
+        button.btn-export {
+            background: var(--success);
+        }
+        button.btn-export:hover {
+            background: #059669;
+        }
+
+        .preview-panel {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        #a4Canvas {
+            background: white;
+            border-radius: 6px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.6);
+            max-width: 100%;
+            height: auto;
+        }
+    </style>
+</head>
+<body>
+
+    <h2>📄 Генератор документов A4 с подписью</h2>
+
+    <div class="container">
+        <!-- Панель управления текстом и подписью -->
+        <div class="editor-panel">
+            <div class="input-group">
+                <label>Отправитель (Адресант):</label>
+                <input type="text" id="sender" value="ООО «Инновационные Системы»&#10;г. Москва, ул. Ленина, д. 10">
+            </div>
+
+            <div class="input-group">
+                <label>Получатель (Адресат):</label>
+                <input type="text" id="recipient" value="Директору АО «Технологии»&#10;Иванову И. И.">
+            </div>
+
+            <div class="input-group">
+                <label>Дата / Исходящий номер:</label>
+                <input type="text" id="docMeta" value="Дата: 06.10.2026 г. | № 104/Б">
+            </div>
+
+            <div class="input-group">
+                <label>Тема / Заголовок документа:</label>
+                <input type="text" id="subject" value="УВЕДОМЛЕНИЕ О СОТРУДНИЧЕСТВЕ">
+            </div>
+
+            <div class="input-group">
+                <label>Основной текст:</label>
+                <textarea id="bodyText">Уважаемый Иванов И. И.!
+
+Настоящим письмом уведомляем вас о завершении первого этапа интеграции программных модулей. Все запланированные работы выполнены в полном объёме и соответствуют требованиям технического задания.
+
+Просим вас подготовить и подписать акт приёма-передачи оказанных услуг. В случае возникновения вопросов, наша служба поддержки готова предоставить разъяснения в любое удобное время.</textarea>
+            </div>
+
+            <div class="input-group">
+                <label>Должность и ФИО подписывающего:</label>
+                <input type="text" id="sign" value="Генеральный директор      / Петров В. В. /">
+            </div>
+
+            <!-- Поле для рисования ручной подписи -->
+            <div class="signature-box">
+                <label>Нарисуйте подпись ниже:</label>
+                <canvas id="sigCanvas" width="300" height="80"></canvas>
+                <button type="button" class="btn-clear" id="clearSigBtn">Очистить подпись</button>
+            </div>
+
+            <!-- Кнопки экспорта -->
+            <div class="btn-group">
+                <button class="btn-export" id="downloadPdf">PDF</button>
+                <button class="btn-export" id="downloadJpeg">JPEG</button>
+                <button class="btn-export" id="downloadTxt">TXT</button>
+            </div>
+        </div>
+
+        <!-- Холст для точной отрисовки (Пропорции A4: 600x850 px) -->
+        <div class="preview-panel">
+            <canvas id="a4Canvas" width="600" height="850"></canvas>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('a4Canvas');
+        const ctx = canvas.getContext('2d');
+
+        const sigCanvas = document.getElementById('sigCanvas');
+        const sigCtx = sigCanvas.getContext('2d');
+
+        const inputs = {
+            sender: document.getElementById('sender'),
+            recipient: document.getElementById('recipient'),
+            docMeta: document.getElementById('docMeta'),
+            subject: document.getElementById('subject'),
+            bodyText: document.getElementById('bodyText'),
+            sign: document.getElementById('sign')
+        };
+
+        let isSigning = false;
+        let hasSignature = false;
+
+        // --- Логика рисования подписи ---
+        function startSigning(e) {
+            isSigning = true;
+            drawSign(e);
+        }
+
+        function stopSigning() {
+            if (isSigning) {
+                isSigning = false;
+                sigCtx.beginPath();
+                renderDocument();
+            }
+        }
+
+        function drawSign(e) {
+            if (!isSigning) return;
+            hasSignature = true;
+
+            const rect = sigCanvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+            const x = clientX - rect.left;
+            const y = clientY - rect.top;
+
+            sigCtx.lineWidth = 2;
+            sigCtx.lineCap = 'round';
+            sigCtx.strokeStyle = '#0f172a';
+
+            sigCtx.lineTo(x, y);
+            sigCtx.stroke();
+            sigCtx.beginPath();
+            sigCtx.moveTo(x, y);
+
+            renderDocument();
+        }
+
+        sigCanvas.addEventListener('mousedown', startSigning);
+        sigCanvas.addEventListener('mouseup', stopSigning);
+        sigCanvas.addEventListener('mousemove', drawSign);
+        sigCanvas.addEventListener('mouseleave', stopSigning);
+
+        sigCanvas.addEventListener('touchstart', (e) => { e.preventDefault(); startSigning(e); });
+        sigCanvas.addEventListener('touchend', stopSigning);
+        sigCanvas.addEventListener('touchmove', (e) => { e.preventDefault(); drawSign(e); });
+
+        document.getElementById('clearSigBtn').addEventListener('click', () => {
+            sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+            hasSignature = false;
+            renderDocument();
+        });
+
+        // --- Разбиение текста с учётом переносов \n и ширины ---
+        function getWrappedLines(text, maxW, fontSize) {
+            ctx.font = `${fontSize}px Arial`;
+            const paragraphs = text.split('\n');
+            const lines = [];
+
+            paragraphs.forEach(p => {
+                if (p.trim() === '') {
+                    lines.push('');
+                    return;
+                }
+                const words = p.split(' ');
+                let current = words[0];
+
+                for (let i = 1; i < words.length; i++) {
+                    const testLine = current + ' ' + words[i];
+                    if (ctx.measureText(testLine).width <= maxW) {
+                        current = testLine;
+                    } else {
+                        lines.push(current);
+                        current = words[i];
+                    }
+                }
+                if (current) lines.push(current);
+            });
+
+            return lines;
+        }
+
+        // --- Отрисовка листа A4 ---
+        function renderDocument() {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const padding = 45;
+            const contentW = canvas.width - padding * 2;
+
+            let baseSize = 14;
+            let bodyLines = [];
+
+            for (let sz = 18; sz >= 9; sz--) {
+                bodyLines = getWrappedLines(inputs.bodyText.value, contentW, sz);
+                const totalHeightEstimate = bodyLines.length * (sz * 1.4) + 250; 
+                if (totalHeightEstimate <= canvas.height - padding * 2) {
+                    baseSize = sz;
+                    break;
+                }
+            }
+
+            ctx.fillStyle = '#0f172a';
+            let currentY = padding + 20;
+
+            // 1. Адресант (слева) и Адресат (справа)
+            ctx.font = `${Math.max(10, baseSize - 2)}px Arial`;
+            
+            const senderLines = inputs.sender.value.split('\n');
+            const recipientLines = inputs.recipient.value.split('\n');
+
+            let topBlockY = currentY;
+            senderLines.forEach((line, i) => {
+                ctx.textAlign = 'left';
+                ctx.fillText(line, padding, topBlockY + (i * 16));
+            });
+
+            recipientLines.forEach((line, i) => {
+                ctx.textAlign = 'right';
+                ctx.fillText(line, canvas.width - padding, topBlockY + (i * 16));
+            });
+
+            currentY += Math.max(senderLines.length, recipientLines.length) * 16 + 25;
+
+            // 2. Метаданные
+            ctx.font = `italic ${Math.max(10, baseSize - 3)}px Arial`;
+            ctx.textAlign = 'left';
+            ctx.fillText(inputs.docMeta.value, padding, currentY);
+
+            // Черта
+            currentY += 15;
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(padding, currentY);
+            ctx.lineTo(canvas.width - padding, currentY);
+            ctx.stroke();
+
+            // 3. Тема
+            currentY += 35;
+            ctx.font = `bold ${baseSize + 2}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.fillText(inputs.subject.value, canvas.width / 2, currentY);
+
+            // 4. Текст
+            currentY += 35;
+            ctx.font = `${baseSize}px Arial`;
+            ctx.textAlign = 'left';
+            const lineHeight = baseSize * 1.4;
+
+            bodyLines.forEach(line => {
+                if (line !== '') {
+                    ctx.fillText(line, padding, currentY);
+                }
+                currentY += lineHeight;
+            });
+
+            // 5. Подпись
+            const signY = Math.max(currentY + 40, canvas.height - padding - 40);
+            ctx.font = `bold ${baseSize}px Arial`;
+            ctx.textAlign = 'left';
+            ctx.fillText(inputs.sign.value, padding, signY);
+
+            // Если нарисована подпись — накладываем её поверх линии
+            if (hasSignature) {
+                const sigW = 150;
+                const sigH = 40;
+                ctx.drawImage(sigCanvas, canvas.width / 2 - 50, signY - 25, sigW, sigH);
+            }
+        }
+
+        // --- Экспорт в разные форматы ---
+
+        // JPEG
+        document.getElementById('downloadJpeg').addEventListener('click', () => {
+            const link = document.createElement('a');
+            link.download = 'document.jpeg';
+            link.href = canvas.toDataURL('image/jpeg', 0.95);
+            link.click();
+        });
+
+        // TXT
+        document.getElementById('downloadTxt').addEventListener('click', () => {
+            const textContent = 
+`ОТПРАВИТЕЛЬ:
+${inputs.sender.value}
+
+ПОЛУЧАТЕЛЬ:
+${inputs.recipient.value}
+
+${inputs.docMeta.value}
+----------------------------------------
+ТЕМА: ${inputs.subject.value}
+
+${inputs.bodyText.value}
+
+----------------------------------------
+ПОДПИСЬ:
+${inputs.sign.value}`;
+
+            const blob = new Blob([textContent], { type: 'text/plain;charset=utf-8' });
+            const link = document.createElement('a');
+            link.download = 'document.txt';
+            link.href = URL.createObjectURL(blob);
+            link.click();
+            URL.revokeObjectURL(link.href);
+        });
+
+        // PDF
+        document.getElementById('downloadPdf').addEventListener('click', () => {
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF('p', 'pt', 'a4');
+            
+            const imgData = canvas.toDataURL('image/jpeg', 1.0);
+            const pdfWidth = pdf.internal.pageSize.getWidth();
+            const pdfHeight = pdf.internal.pageSize.getHeight();
+
+            pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+            pdf.save('document.pdf');
+        });
+
+        // Автообновление
+        Object.values(inputs).forEach(input => {
+            input.addEventListener('input', renderDocument);
+        });
+
+        renderDocument();
+    </script>
+</body>
+</html>
